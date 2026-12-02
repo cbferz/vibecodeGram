@@ -1,0 +1,34 @@
+name: C and C++ CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server-cpp/**"
+      - "shared/c/**"
+      - ".github/workflows/cpp.yml"
+  pull_request:
+    paths:
+      - "server-cpp/**"
+      - "shared/c/**"
+      - ".github/workflows/cpp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libboost-system-dev libpq-dev
+      - name: Configure
+        run: cmake -S server-cpp -B build/server-cpp -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/server-cpp --parallel 2
+      - name: Test
+        run: ctest --test-dir build/server-cpp --output-on-failure

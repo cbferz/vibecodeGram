@@ -1,0 +1,14 @@
+# Opt-in C++ backend overlay. Keep the Go backend as the default until
+# the C++ implementation passes API parity and integration tests.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: server-cpp/Dockerfile
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-vibecodegram}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-vibecodegram}?sslmode=disable
+      HTTP_ADDR: 0.0.0.0
+      PORT: "8080"
+    depends_on:
+      db:
+        condition: service_healthy
