@@ -1,7 +1,7 @@
 FROM debian:bookworm-slim AS build
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates cmake g++ libboost-system-dev libpq-dev make \
+    ca-certificates cmake g++ libboost-dev libpq-dev make \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY shared /src/shared
@@ -13,7 +13,7 @@ RUN cmake -S /src/server-cpp -B /src/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TE
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libboost-system1.74.0 libpq5 ca-certificates \
+    libpq5 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home app
 COPY --from=build /out/bin/vibecodegram-api /usr/local/bin/vibecodegram-api

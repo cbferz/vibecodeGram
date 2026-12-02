@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Boost 1.74 REQUIRED COMPONENTS system)
+find_package(Boost 1.74 REQUIRED)
 find_package(PostgreSQL REQUIRED)
 find_package(Threads REQUIRED)
 
@@ -16,10 +16,10 @@ add_subdirectory(../shared/c shared-c)
 add_executable(vibecodegram-api src/main.cpp)
 target_link_libraries(vibecodegram-api PRIVATE
     vg_validation
-    Boost::system
     PostgreSQL::PostgreSQL
     Threads::Threads
 )
+target_compile_definitions(vibecodegram-api PRIVATE BOOST_ERROR_CODE_HEADER_ONLY)
 target_compile_options(vibecodegram-api PRIVATE
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow
 )

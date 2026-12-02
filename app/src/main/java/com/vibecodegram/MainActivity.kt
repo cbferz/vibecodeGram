@@ -116,8 +116,18 @@ private data class Destination(val label: String, val icon: androidx.compose.ui.
 private data class Chat(val name: String, val message: String, val time: String, val unread: Int, val online: Boolean, val group: Boolean = false, val id: Long = -1L)
 private data class LocalChatMessage(val id: Long, val text: String, val time: String, val outgoing: Boolean)
 
+private class NativeBridge {
+    external fun engineInfo(): String
+}
+
 class MainActivity : ComponentActivity() {
+    companion object {
+        init {
+            System.loadLibrary("vibecodegram_native")
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
+        android.util.Log.i("vibecodeGram.Native", NativeBridge().engineInfo())
         installCrashDiagnostics()
         super.onCreate(savedInstanceState)
         setContent { vibecodeGramApp(getSharedPreferences("appearance", Context.MODE_PRIVATE)) }

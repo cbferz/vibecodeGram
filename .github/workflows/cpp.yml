@@ -25,7 +25,7 @@ jobs:
       - name: Install native dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libboost-system-dev libpq-dev
+          sudo apt-get install -y cmake g++ libboost-dev libpq-dev
       - name: Configure
         run: cmake -S server-cpp -B build/server-cpp -DCMAKE_BUILD_TYPE=Release
       - name: Build
