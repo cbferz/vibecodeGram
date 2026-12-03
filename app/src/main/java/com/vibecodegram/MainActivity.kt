@@ -173,12 +173,12 @@ private fun ProfileEditDialog(profile: ApiProfile, theme: Palette, onDismiss: ()
         title = { Text("Редактирование профиля", color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it.take(64) }, modifier = Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true)
-                OutlinedTextField(bio, { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("О себе") }, minLines = 2, maxLines = 4)
-                OutlinedTextField(avatar, { avatar = it.take(2048) }, modifier = Modifier.fillMaxWidth(), label = { Text("URL аватара") }, singleLine = true)
-                OutlinedTextField(cover, { cover = it.take(2048) }, modifier = Modifier.fillMaxWidth(), label = { Text("URL обложки") }, singleLine = true)
-                OutlinedTextField(website, { website = it.take(255) }, modifier = Modifier.fillMaxWidth(), label = { Text("Сайт") }, singleLine = true)
-                OutlinedTextField(location, { location = it.take(100) }, modifier = Modifier.fillMaxWidth(), label = { Text("Город") }, singleLine = true)
+                OutlinedTextField(name, { name = it.take(64) }, modifier = Modifier.fillMaxWidth(), label = { Text("Имя") }, singleLine = true, shape = RoundedCornerShape(18.dp))
+                OutlinedTextField(bio, { bio = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("О себе") }, minLines = 2, maxLines = 4, shape = RoundedCornerShape(18.dp))
+                OutlinedTextField(avatar, { avatar = it.take(2048) }, modifier = Modifier.fillMaxWidth(), label = { Text("URL аватара") }, singleLine = true, shape = RoundedCornerShape(18.dp))
+                OutlinedTextField(cover, { cover = it.take(2048) }, modifier = Modifier.fillMaxWidth(), label = { Text("URL обложки") }, singleLine = true, shape = RoundedCornerShape(18.dp))
+                OutlinedTextField(website, { website = it.take(255) }, modifier = Modifier.fillMaxWidth(), label = { Text("Сайт") }, singleLine = true, shape = RoundedCornerShape(18.dp))
+                OutlinedTextField(location, { location = it.take(100) }, modifier = Modifier.fillMaxWidth(), label = { Text("Город") }, singleLine = true, shape = RoundedCornerShape(18.dp))
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim(), bio.trim(), avatar.trim(), cover.trim(), website.trim(), location.trim()) }) { Text("Сохранить", color = theme.accent) } },
@@ -594,7 +594,7 @@ private fun CreateStoryDialog(theme: Palette, api: ApiClient, onDismiss: () -> U
                     Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp))
                     Text(if (selectedUri == null) "Выбрать фото или видео" else "Медиа выбрано · заменить")
                 }
-                OutlinedTextField(caption, { caption = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Подпись") }, maxLines = 3)
+                OutlinedTextField(caption, { caption = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Подпись") }, maxLines = 3, shape = RoundedCornerShape(18.dp))
                 Box {
                     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Исчезнет через $duration ч")
@@ -1189,46 +1189,125 @@ private fun FeedScreen(theme: Palette, compact: Boolean, api: ApiClient, current
 @Composable
 private fun PostVideoPlayer(post: ApiPost, theme: Palette, api: ApiClient) {
     var playing by remember(post.id) { mutableStateOf(false) }
+    var playerError by remember(post.id) { mutableStateOf<String?>(null) }
+    var buffering by remember(post.id) { mutableStateOf(false) }
     val context = LocalContext.current
     val videoUrl = BuildConfig.API_BASE_URL.trimEnd('/') + post.videoUrl
-    if (!playing) {
-        Box(
-            Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF080B11)).clickable { playing = true },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.PlayCircleFilled, null, tint = theme.accent, modifier = Modifier.size(54.dp))
-                Spacer(Modifier.height(7.dp))
-                Text("Воспроизвести видео", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("MP4 · ${(post.mediaSize / (1024 * 1024)).coerceAtLeast(1)} МБ", color = theme.secondary, fontSize = 10.sp)
+    // Keep the player in a stable composition slot. Creating it only in the
+    // playing branch caused slot-table changes when the preview was replaced.
+    val player = remember(post.id, api.token) { createMedia3Player(context, api.token) }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == Player.STATE_BUFFERING
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                buffering = false
+                playerError = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Сервер не разрешил загрузить видео."
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Проверь подключение к интернету."
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> "Файл видео повреждён или имеет неподдерживаемый формат."
+                    else -> "Не удалось воспроизвести видео. Попробуй ещё раз."
+                }
+                playing = false
             }
         }
-    } else {
-        val player = remember(post.id) { createMedia3Player(context, api.token) }
-        DisposableEffect(player) {
-            onDispose { player.release() }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
         }
-        LaunchedEffect(player, videoUrl) {
+    }
+
+    LaunchedEffect(player, videoUrl, playing) {
+        if (playing) {
+            playerError = null
             player.repeatMode = Player.REPEAT_MODE_OFF
             player.setMediaItem(MediaItem.fromUri(videoUrl))
             player.prepare()
             player.playWhenReady = true
+        } else {
+            player.pause()
+            player.clearMediaItems()
         }
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(18.dp)),
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    this.player = player
-                    useController = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-                    keepScreenOn = true
+    }
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF080B11))
+            .border(1.dp, Color.White.copy(alpha = .09f), RoundedCornerShape(22.dp))
+    ) {
+        if (!playing) {
+            Box(
+                Modifier.fillMaxWidth().height(205.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF182333), Color(0xFF080B11))))
+                    .clickable { playing = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(66.dp).clip(CircleShape)
+                            .background(theme.accent.copy(alpha = .16f))
+                            .border(1.dp, theme.accent.copy(alpha = .45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.PlayArrow, "Воспроизвести", tint = theme.accent, modifier = Modifier.size(38.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Смотреть видео", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("MP4 · ${(post.mediaSize / (1024 * 1024)).coerceAtLeast(1)} МБ", color = theme.secondary, fontSize = 11.sp)
                 }
-            },
-            update = { view -> if (view.player !== player) view.player = player },
-            onRelease = { view -> view.player = null }
-        )
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().height(235.dp)) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            this.player = player
+                            useController = true
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+                            keepScreenOn = true
+                            setShutterBackgroundColor(android.graphics.Color.BLACK)
+                        }
+                    },
+                    update = { view -> if (view.player !== player) view.player = player },
+                    onRelease = { view -> view.player = null }
+                )
+                if (buffering) CircularProgressIndicator(
+                    Modifier.align(Alignment.Center).size(34.dp),
+                    color = theme.accent,
+                    strokeWidth = 2.dp
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Видеоплеер", color = theme.secondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { player.pause(); playing = false }) {
+                    Icon(Icons.Default.Close, null, tint = theme.secondary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Закрыть", color = theme.secondary)
+                }
+            }
+        }
+        playerError?.let { message ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.ErrorOutline, null, tint = Color(0xFFFF8294))
+                Spacer(Modifier.width(8.dp))
+                Text(message, color = Color(0xFFFFA4B0), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { playerError = null; playing = true }) {
+                    Text("Повторить", color = theme.accent)
+                }
+            }
+        }
     }
 }
 
@@ -1389,14 +1468,14 @@ private fun CreatePostDialog(
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("Чем хочешь поделиться?") },
                     minLines = 4,
-                    maxLines = 7
+                    maxLines = 7, shape = RoundedCornerShape(18.dp)
                 )
                 OutlinedTextField(
                     value = tag,
                     onValueChange = { tag = it.removePrefix("#").take(32) },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("Тег, например Дизайн") },
-                    singleLine = true
+                    singleLine = true, shape = RoundedCornerShape(18.dp)
                 )
                 OutlinedButton(
                     onClick = { videoPicker.launch(arrayOf("video/mp4")) },
@@ -1515,7 +1594,7 @@ private fun NewChatDialog(theme: Palette, api: ApiClient, onDismiss: () -> Unit,
                     Text("Новый диалог", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss, enabled = busyUser == null) { Icon(Icons.Default.Close, "Закрыть", tint = theme.secondary) }
                 }
-                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Имя или логин (от 2 символов)") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Имя или логин (от 2 символов)") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(18.dp))
                 Spacer(Modifier.height(8.dp))
                 if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = theme.accent) }
                 else if (error != null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(error!!, color = Color(0xFFFF8294), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
@@ -1550,42 +1629,146 @@ private fun NewChatDialog(theme: Palette, api: ApiClient, onDismiss: () -> Unit,
 @Composable
 private fun ChatRoomDialog(chat: Chat, theme: Palette, api: ApiClient, currentUserId: Long, onClose: () -> Unit) {
     var messages by remember(chat.id) { mutableStateOf<List<ApiMessage>>(emptyList()) }
-    var draft by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
+    var draft by remember(chat.id) { mutableStateOf("") }
+    var loading by remember(chat.id) { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val scope=rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
     suspend fun refresh() {
-        runCatching { api.messages(chat.id) }.onSuccess { messages=it;error=null }.onFailure { error=it.message ?: "Не удалось загрузить сообщения" }
-        loading=false
+        runCatching { api.messages(chat.id) }
+            .onSuccess { messages = it; error = null }
+            .onFailure { error = it.message ?: "Не удалось загрузить сообщения" }
+        loading = false
     }
     LaunchedEffect(chat.id) { refresh() }
-    Dialog(onDismissRequest=onClose) {
-        Surface(Modifier.fillMaxWidth().fillMaxHeight(.88f).glassPanel(theme,RoundedCornerShape(24.dp),.94f),shape=RoundedCornerShape(24.dp),color=Color.Transparent,tonalElevation=0.dp) {
-            Column(Modifier.fillMaxSize().padding(14.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically){Avatar(chat.name.take(1),theme.accent,42);Spacer(Modifier.width(10.dp));Text(chat.name,color=Color.White,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));IconButton(onClick=onClose){Icon(Icons.Default.Close,"Закрыть",tint=theme.secondary)}}
-                Divider(color=Color.White.copy(alpha=.1f))
-                if(loading) Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator(color=theme.accent)}
-                else LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(messages.isEmpty()) item { Text("Сообщений пока нет. Напиши первым.",color=theme.secondary,modifier=Modifier.fillMaxWidth().padding(24.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center) }
-                    items(messages,key={it.id}) { m ->
-                        val outgoing=m.senderId==currentUserId
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=if(outgoing)Arrangement.End else Arrangement.Start) {
-                            Column(Modifier.widthIn(max=280.dp).liquidGlass(theme,RoundedCornerShape(16.dp),if(outgoing).58f else .82f, surfaceTint = if (outgoing) theme.accent.copy(alpha = .14f) else Color.Transparent).padding(12.dp)) {
-                                if(!outgoing) Text(m.username,color=theme.accent,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                                Text(m.body,color=Color.White,fontSize=14.sp,lineHeight=19.sp)
-                                Text(m.createdAt.replace("T"," ").take(16),color=theme.secondary,fontSize=9.sp,modifier=Modifier.align(Alignment.End))
+    LaunchedEffect(messages.size, loading) {
+        if (!loading && messages.isNotEmpty()) {
+            kotlinx.coroutines.yield()
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            Modifier.fillMaxWidth().fillMaxHeight(.88f)
+                .glassPanel(theme, RoundedCornerShape(26.dp), .96f),
+            shape = RoundedCornerShape(26.dp),
+            color = Color.Transparent,
+            tonalElevation = 0.dp
+        ) {
+            Column(
+                Modifier.fillMaxSize().imePadding()
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Avatar(chat.name.take(1), theme.accent, 40)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(chat.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(if (chat.group) "Групповой чат" else "Личный диалог", color = theme.secondary, fontSize = 10.sp)
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, "Закрыть", tint = theme.secondary)
+                    }
+                }
+                Divider(color = Color.White.copy(alpha = .10f))
+                if (loading) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = theme.accent)
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (messages.isEmpty()) item {
+                            Text(
+                                "Сообщений пока нет. Напиши первым.",
+                                color = theme.secondary,
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                        items(messages, key = { it.id }) { message ->
+                            val outgoing = message.senderId == currentUserId
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start
+                            ) {
+                                Column(
+                                    Modifier.widthIn(max = 280.dp)
+                                        .liquidGlass(
+                                            theme,
+                                            RoundedCornerShape(18.dp),
+                                            if (outgoing) .62f else .84f,
+                                            surfaceTint = if (outgoing) theme.accent.copy(alpha = .14f) else Color.Transparent
+                                        )
+                                        .padding(horizontal = 13.dp, vertical = 10.dp)
+                                ) {
+                                    if (!outgoing) Text(message.username, color = theme.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(message.body, color = Color.White, fontSize = 14.sp, lineHeight = 19.sp)
+                                    Text(
+                                        message.createdAt.replace("T", " ").take(16),
+                                        color = theme.secondary,
+                                        fontSize = 9.sp,
+                                        modifier = Modifier.align(Alignment.End)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                if(error!=null) Text(error!!,color=Color(0xFFFF8294),fontSize=11.sp)
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),placeholder={Text("Сообщение…")},shape=RoundedCornerShape(18.dp),maxLines=4)
-                    IconButton(enabled=draft.isNotBlank()&&!sending,onClick={
-                        val body=draft.trim();sending=true
-                        scope.launch { runCatching { api.sendMessage(chat.id,body) }.onSuccess { draft="";refresh() }.onFailure { error=it.message ?: "Не удалось отправить сообщение" };sending=false }
-                    }) { if(sending) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=theme.accent) else Icon(Icons.Default.Send,"Отправить",tint=theme.accent) }
+                error?.let { Text(it, color = Color(0xFFFF8294), fontSize = 10.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)) }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 7.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(theme.surface.copy(alpha = .88f))
+                        .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(22.dp))
+                        .padding(start = 12.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it.take(4000) },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Сообщение…", color = theme.secondary) },
+                        shape = RoundedCornerShape(18.dp),
+                        maxLines = 4,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedTextColor = Color.White,
+                            focusedTextColor = Color.White,
+                            cursorColor = theme.accent
+                        )
+                    )
+                    IconButton(
+                        enabled = draft.isNotBlank() && !sending,
+                        onClick = {
+                            val body = draft.trim()
+                            if (body.isNotEmpty()) {
+                                sending = true
+                                scope.launch {
+                                    runCatching { api.sendMessage(chat.id, body) }
+                                        .onSuccess { draft = ""; refresh() }
+                                        .onFailure { error = it.message ?: "Не удалось отправить сообщение" }
+                                    sending = false
+                                }
+                            }
+                        }
+                    ) {
+                        if (sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = theme.accent)
+                        else Icon(Icons.Default.Send, "Отправить", tint = theme.accent)
+                    }
                 }
             }
         }
@@ -2320,9 +2503,9 @@ private fun AuthScreen(theme: Palette, api: ApiClient, onAuthenticated: (ApiUser
             Text("vibecodeGram", color=Color.White, fontSize=29.sp, fontWeight=FontWeight.Black)
             Text(if(register) "Создай аккаунт" else "С возвращением", color=theme.accent, fontSize=19.sp, fontWeight=FontWeight.Bold)
             Text("Аккаунт и переписки синхронизируются через сервер.", color=theme.secondary, fontSize=12.sp)
-            if(register) OutlinedTextField(displayName,{displayName=it},modifier=Modifier.fillMaxWidth(),label={Text("Имя")},singleLine=true)
-            OutlinedTextField(username,{username=it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c=='_' }},modifier=Modifier.fillMaxWidth(),label={Text("Логин (латиница, цифры, _)")},singleLine=true)
-            OutlinedTextField(password,{password=it},modifier=Modifier.fillMaxWidth(),label={Text("Пароль")},singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation())
+            if(register) OutlinedTextField(displayName,{displayName=it},modifier=Modifier.fillMaxWidth(),label={Text("Имя")},singleLine=true, shape = RoundedCornerShape(18.dp))
+            OutlinedTextField(username,{username=it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c=='_' }},modifier=Modifier.fillMaxWidth(),label={Text("Логин (латиница, цифры, _)")},singleLine=true, shape = RoundedCornerShape(18.dp))
+            OutlinedTextField(password,{password=it},modifier=Modifier.fillMaxWidth(),label={Text("Пароль")},singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(), shape = RoundedCornerShape(18.dp))
             if(error!=null) Text(error!!,color=Color(0xFFFF8294),fontSize=12.sp)
             Button(onClick={
                 error=null
