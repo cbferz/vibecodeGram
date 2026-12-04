@@ -43,7 +43,7 @@ internal fun recordDiagnosticEvent(context: Context, event: String, details: Str
 }
 
 @Composable
-internal fun CrashDiagnosticsPanel(theme: Palette) {
+internal fun CrashDiagnosticsPanel(surface: Color, secondary: Color, accent: Color) {
     val context = LocalContext.current
     val message = remember { mutableStateOf<String?>(null) }
     val hasCrash = File(context.filesDir, CRASH_FILE).exists()
@@ -51,20 +51,20 @@ internal fun CrashDiagnosticsPanel(theme: Palette) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = theme.surface.copy(alpha = .92f))
+        colors = CardDefaults.cardColors(containerColor = surface.copy(alpha = .92f))
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Icon(Icons.Default.BugReport, contentDescription = null, tint = theme.accent)
+                Icon(Icons.Default.BugReport, contentDescription = null, tint = accent)
                 Text("Диагностика приложения", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
             }
             Text(
                 if (hasCrash || hasEvents) "Есть диагностические данные. Их можно отправить для поиска причины сбоя."
                 else "Журнал пока пуст. Ошибки воспроизведения будут записываться автоматически.",
-                color = theme.secondary,
+                color = secondary,
                 fontSize = 11.sp
             )
             Button(
