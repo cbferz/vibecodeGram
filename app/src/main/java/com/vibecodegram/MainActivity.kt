@@ -2311,7 +2311,7 @@ private fun AppearanceEditor(paletteIndex: Int, accentIndex: Int, glass: Float, 
         title = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Palette, null, tint = theme.accent); Spacer(Modifier.width(9.dp)); Text("Настройка внешнего вида", color = Color.White, fontSize = 19.sp) } },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
-                CrashDiagnosticsPanel(theme)
+                CrashDiagnosticsPanel(theme.surface, theme.secondary, theme.accent)
                 Spacer(Modifier.height(14.dp))
                 Text("ЦВЕТОВАЯ ТЕМА", color = theme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(10.dp))
