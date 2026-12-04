@@ -1204,6 +1204,11 @@ private fun PostVideoPlayer(post: ApiPost, theme: Palette, api: ApiClient) {
             }
             override fun onPlayerError(error: PlaybackException) {
                 buffering = false
+                recordDiagnosticEvent(
+                    context,
+                    "feed_video_playback_error",
+                    "post_id=${post.id}; error_code=${error.errorCode}; error_name=${error.errorCodeName}; cause=${error.cause?.javaClass?.simpleName}; message=${error.message}"
+                )
                 playerError = when (error.errorCode) {
                     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Сервер не разрешил загрузить видео."
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
@@ -1223,6 +1228,7 @@ private fun PostVideoPlayer(post: ApiPost, theme: Palette, api: ApiClient) {
 
     LaunchedEffect(player, videoUrl, playing) {
         if (playing) {
+            recordDiagnosticEvent(context, "feed_video_open", "post_id=${post.id}; url_path=${post.videoUrl.substringBefore('?')}")
             playerError = null
             player.repeatMode = Player.REPEAT_MODE_OFF
             player.setMediaItem(MediaItem.fromUri(videoUrl))
@@ -2305,6 +2311,8 @@ private fun AppearanceEditor(paletteIndex: Int, accentIndex: Int, glass: Float, 
         title = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Palette, null, tint = theme.accent); Spacer(Modifier.width(9.dp)); Text("Настройка внешнего вида", color = Color.White, fontSize = 19.sp) } },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
+                CrashDiagnosticsPanel(theme)
+                Spacer(Modifier.height(14.dp))
                 Text("ЦВЕТОВАЯ ТЕМА", color = theme.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(10.dp))
                 palettes.forEachIndexed { index, palette ->
